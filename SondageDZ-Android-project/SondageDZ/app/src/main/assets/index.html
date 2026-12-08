@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sondage DZ — نموذج MVP</title>
+<meta name="claude:search" content="نموذج أولي تفاعلي لتطبيق استبيانات مدفوعة يحاكي هاتفين: هاتف منشئ الاستبيان وهاتف المشارك، مع خادم وسيط في المنتصف. ينشئ المستخدم استبيانًا، يجيب عليه من الهاتف الآخر، ويقطع الاتصال ويعيده ليرى الحفظ المحلي وإعادة المحاولة والتسليم المشفّر وحذف الرد من الوسيط بعد التأكيد. يشبه محاكي تطبيق جوال بواجهة عربية.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<style>
+/* VOICE: عملي وواضح، أداة تجربة لا عرض تسويقي
+   IDEA: طاولة اختبار عليها هاتفان حقيقيان وخادم بينهما — مثل اختبار النموذج الأولي في الـPRD (9.1)
+   PICTURE: الهاتفان والخادم نفسهم هم الصورة، يعملون فعلًا
+   COLOUR and TYPE: أخضر جزائري عميق، أبيض، أحمر كلون تنبيه واحد؛ Cairo للنص
+   LAYOUT: عنوان قصير، ثم ثلاثة أعمدة (مشارك | خادم | منشئ)، تتكدس على الهاتف */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f3,#0c1410);--ink:light-dark(#121a15,#e7efe9);--mute:light-dark(#5b6b61,#93a69a);--g:#006233;--g2:light-dark(#e3efe7,#15271d);--r:#d21034;--card:light-dark(#fff,#13201a);--line:light-dark(#d6e0d9,#24372c);--amb:light-dark(#9a6400,#f2b84b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Cairo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}
+button,input,select,textarea{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+button.pri{background:var(--g);color:#fff;border-color:var(--g);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header.band{background:var(--g);color:#fff;padding-bottom:22px}
+header h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+header p{margin:0;max-width:70ch;opacity:.92}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ctl button{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+.clock{align-self:center;font-weight:600}
+</style>
+<header class="band">
+  <h1>Sondage DZ — نموذج MVP قابل للتجربة</h1>
+  <p>أنشئ استبيانًا من هاتف المنشئ، وأجب عليه من هاتف المشارك، ثم اقطع الاتصال عن أحدهما. سترى الحفظ المحلي وإعادة المحاولة التلقائية، وسترى أن الخادم لا يمر به إلا نص مشفّر يُحذف بمجرد تأكيد الاستلام.</p>
+  <div class="ctl">
+    <button id="dayBtn">⏭ تقديم الوقت يومًا</button>
+    <button id="resetBtn">إعادة التجربة من البداية</button>
+    <span class="clock" id="clock"></span>
+  </div>
+</header>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr) minmax(0,1fr);gap:clamp(12px,2vw,26px);align-items:start}
+.phone{background:var(--card);border:10px solid light-dark(#1b241e,#000);border-radius:34px;box-shadow:0 18px 40px -20px rgba(0,40,20,.45);overflow:hidden;display:flex;flex-direction:column;height:680px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;background:var(--g2);border-bottom:1px solid var(--line)}
+.bar b{font-size:15px}
+.net{display:flex;align-items:center;gap:6px;font-size:13px;min-height:44px;padding:0 10px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--g)}
+.off .dot{background:var(--r)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;font-size:14px}
+.tabs button[aria-selected=true]{box-shadow:inset 0 -3px var(--g);font-weight:700}
+.scr{flex:1;overflow-y:auto;padding:14px}
+.scr h3{font-size:18px;margin:0 0 10px}
+.it{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.it small,.mute{color:var(--mute);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.opt{display:flex;gap:8px;align-items:center;font-weight:400;min-height:40px}
+.opt input{width:22px;height:22px}
+.st{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;background:var(--g2);white-space:nowrap}
+.st.w{color:var(--amb)}.st.f{color:var(--r)}.st.ok{color:var(--g);font-weight:700}
+.empty{color:var(--mute);text-align:center;padding:30px 10px}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.phone{height:600px}}
+</style>
+<main class="band stage">
+  <section class="phone" id="P" aria-label="هاتف المشارك">
+    <div class="bar"><b>📱 هاتف المشارك</b><button class="net" data-who="p"><span class="dot"></span><span>متصل</span></button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-t="browse" aria-selected="true">الاستبيانات</button><button role="tab" data-t="mine">ردودي</button></div>
+    <div class="scr" id="pScr"></div>
+  </section>
+
+  <style>
+  .srv{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+  .srv h2{font-size:20px;margin:0 0 4px}
+  .meter{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:12px 0;font-size:14px}
+  .meter b{font-size:22px;text-align:left}
+  .meter .big{color:var(--g)}
+  .relay{font-family:"IBM Plex Mono",monospace;font-size:12px;direction:ltr;text-align:left;background:var(--bg);border-radius:8px;padding:8px;margin-bottom:6px;overflow-wrap:anywhere}
+  .log{max-height:220px;overflow-y:auto;font-size:13px;border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+  .log div{padding:3px 0;border-bottom:1px dashed var(--line)}
+  </style>
+  <section class="srv" aria-label="الخادم">
+    <h2>🖥 الخادم المركزي + الوسيط</h2>
+    <p class="mute" style="margin:0">يستضيف الأسئلة مؤقتًا، ويمرّر الردود مشفّرة فقط.</p>
+    <div class="meter">
+      <span>استبيانات مستضافة</span><b id="mS">0</b>
+      <span>ردود مشفّرة في الانتظار</span><b id="mR">0</b>
+      <span>ردود مقروءة في قاعدة البيانات</span><b class="big">0</b>
+    </div>
+    <h3 style="font-size:15px;margin:10px 0 6px">صندوق الوسيط (ما يراه الخادم فعلًا)</h3>
+    <div id="relay"></div>
+    <div class="log" id="log" aria-live="polite"></div>
+  </section>
+
+  <section class="phone" id="C" aria-label="هاتف المنشئ">
+    <div class="bar"><b>📱 هاتف المنشئ</b><button class="net" data-who="c"><span class="dot"></span><span>متصل</span></button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-t="new" aria-selected="true">إنشاء</button><button role="tab" data-t="list">استبياناتي</button><button role="tab" data-t="inbox">الردود</button></div>
+    <div class="scr" id="cScr"></div>
+  </section>
+</main>
+
+<style>
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;border-top:1px solid var(--line)}
+.notes h3{font-size:17px;margin:0 0 6px;color:var(--g)}
+.notes p{margin:0;font-size:15px}
+</style>
+<section class="band notes">
+  <div><h3>ما الذي تحاكيه هذه الصفحة؟</h3><p>الخيار B من الـPRD: وسيط مؤقت مشفّر من طرف إلى طرف. الرد يُشفَّر على هاتف المشارك بالمفتاح العام للمنشئ، فلا يستطيع الخادم قراءته، ثم يُحذف من الوسيط بعد تأكيد الاستلام.</p></div>
+  <div><h3>ما ليس حقيقيًا هنا</h3><p>الهاتفان والخادم كلها داخل متصفحك، والبيانات تجريبية وتختفي عند إعادة التحميل. التشفير حقيقي (RSA-OAEP + AES-GCM من WebCrypto)، أما الشبكة فمحاكاة.</p></div>
+  <div><h3>الاختبار المقترح</h3><p>افصل المنشئ، ثم أرسل ردًا وراقب حالته وهو ينتظر. أعد وصل المنشئ وسترى التسليم والحذف من الوسيط. بعد ذلك جرّب فصل المشارك نفسه، وقدّم الوقت حتى تنتهي صلاحية الاستبيان.</p></div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=p=>p+'-'+Math.random().toString(36).slice(2,8);
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const QT={single:'اختيار واحد',multi:'اختيار متعدد',text:'نص مفتوح'};
+const ST={draft:['مسودة',''],local:['مكتمل محليًا','w'],wait:['في انتظار التسليم','w'],sending:['قيد الإرسال','w'],done:['تم التسليم ✓','ok'],fail:['فشل التسليم — سيُعاد','f']};
+
+let S,keys,draftQs,pTab='browse',cTab='new',open=null;
+
+async function init(){
+  keys=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},false,['encrypt','decrypt']);
+  S={day:0,online:{p:true,c:true},server:[],relay:[],outbox:[],inbox:[],seen:new Set(),log:[]};
+  draftQs=[];
+  // استبيان تجريبي جاهز
+  publish({title:'عادات التسوق عبر الإنترنت لدى الطلبة',desc:'استبيان قصير لمذكرة تخرج — جامعة قسنطينة',reward:'200 دج عبر BaridiMob',max:3,days:3,mins:3,
+    qs:[{t:'single',q:'كم مرة تتسوق عبر الإنترنت شهريًا؟',o:['أبدًا','1–2','3 أو أكثر']},{t:'multi',q:'ما وسائل الدفع التي تستعملها؟',o:['الدفع عند الاستلام','البطاقة الذهبية','CIB']},{t:'text',q:'ما أكبر مشكلة تواجهها؟',o:[]}]});
+  log('تم تحميل استبيان تجريبي (بيانات تجريبية)');
+  render();
+}
+function log(m){S.log.unshift('يوم '+S.day+' · '+m);S.log=S.log.slice(0,40)}
+function publish(d){
+  const s={id:uid('SV'),...d,exp:S.day+Number(d.days),count:0,status:'active'};
+  S.server.push(s);log('نُشر الاستبيان '+s.id+' على الخادم');return s;
+}
+const avail=s=>s.status==='active'&&S.day<s.exp&&s.count<s.max;
+
+async function encrypt(obj){
+  const k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(obj)));
+  const ek=await crypto.subtle.encrypt({name:'RSA-OAEP'},keys.publicKey,await crypto.subtle.exportKey('raw',k));
+  return {iv,ct,ek};
+}
+async function decrypt(b){
+  const raw=await crypto.subtle.decrypt({name:'RSA-OAEP'},keys.privateKey,b.ek);
+  const k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.iv},k,b.ct)));
+}
+
+// حلقة التسليم وإعادة المحاولة
+async function tick(){
+  let ch=false;
+  for(const r of S.outbox){
+    if(['local','fail'].includes(r.st)){
+      if(!S.online.p){if(r.st!=='fail'){r.st='fail';ch=true}continue}
+      r.st='sending';ch=true;r.tries++;
+      const blob=await encrypt({rid:r.rid,sid:r.sid,ans:r.ans,at:r.at});
+      S.relay.push({rid:r.rid,sid:r.sid,blob});
+      r.st='wait';log('استلم الوسيط ردًا مشفّرًا '+r.rid);
+    }
+  }
+  if(S.online.c){
+    for(const m of [...S.relay]){
+      const d=await decrypt(m.blob);
+      if(!S.seen.has(d.rid)){S.seen.add(d.rid);S.inbox.push(d);log('هاتف المنشئ فك تشفير الرد '+d.rid)}
+      else log('رد مكرر '+d.rid+' — تم تجاهله');
+      S.relay=S.relay.filter(x=>x!==m);log('تأكيد استلام ← حُذف '+d.rid+' من الوسيط');
+      const o=S.outbox.find(x=>x.rid===d.rid);
+      if(o&&S.online.p)o.st='done';
+      ch=true;
+    }
+  }
+  // المشارك يتلقى التأكيد لاحقًا إذا كان غير متصل لحظة التسليم
+  for(const o of S.outbox)if(o.st==='wait'&&S.online.p&&S.seen.has(o.rid)){o.st='done';ch=true}
+  if(ch)render();
+}
+
+function bar(who){
+  const b=document.querySelector(`.net[data-who=${who}]`),on=S.online[who];
+  b.classList.toggle('off',!on);b.lastElementChild.textContent=on?'متصل':'غير متصل';
+  b.setAttribute('aria-pressed',String(!on));
+}
+function render(){
+  bar('p');bar('c');
+  $('#clock').textContent='اليوم الحالي في المحاكاة: '+S.day;
+  $('#mS').textContent=S.server.length;$('#mR').textContent=S.relay.length;
+  $('#relay').innerHTML=S.relay.length?S.relay.map(m=>`<div class="relay">${esc(m.rid)} → ${esc(b64(m.blob.ct).slice(0,72))}…</div>`).join(''):'<p class="mute">فارغ — لا شيء مخزَّن.</p>';
+  $('#log').innerHTML=S.log.map(l=>`<div>${esc(l)}</div>`).join('');
+  document.querySelectorAll('#P .tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===pTab));
+  document.querySelectorAll('#C .tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===cTab));
+  $('#pScr').innerHTML=pView();$('#cScr').innerHTML=cView();
+}
+
+function pView(){
+  if(open){
+    const s=S.server.find(x=>x.id===open);
+    if(!s||!avail(s)){open=null;return '<p class="empty">لم يعد هذا الاستبيان متاحًا.</p>'}
+    return `<button data-a="back">→ رجوع</button><h3 style="margin-top:12px">${esc(s.title)}</h3><p class="mute">${esc(s.desc)}</p>
+    <form id="ansF">${s.qs.map((q,i)=>`<label>${i+1}. ${esc(q.q)}</label>`+(q.t==='text'?`<textarea name="q${i}" rows="2"></textarea>`:q.o.map(o=>`<label class="opt"><input type="${q.t==='single'?'radio':'checkbox'}" name="q${i}" value="${esc(o)}">${esc(o)}</label>`).join(''))).join('')}
+    <p><button class="pri" type="submit">إرسال الرد</button></p></form>`;
+  }
+  if(pTab==='browse'){
+    const l=S.server.filter(avail);
+    return '<h3>استبيانات متاحة</h3>'+(l.length?l.map(s=>`<div class="it"><b>${esc(s.title)}</b><br><small>💰 ${esc(s.reward)} · ⏱ ${esc(s.mins)} د · ${s.count}/${s.max} مشارك · ينتهي يوم ${s.exp}</small><div class="row" style="margin-top:6px"><button class="pri" data-a="open" data-id="${s.id}">${S.outbox.some(o=>o.sid===s.id)?'شاركت مسبقًا':'ابدأ'}</button></div></div>`).join(''):'<p class="empty">لا توجد استبيانات متاحة الآن.</p>');
+  }
+  return '<h3>ردودي وحالة تسليمها</h3>'+(S.outbox.length?S.outbox.map(o=>`<div class="it"><b>${esc(o.title)}</b><br><small>${esc(o.rid)} · محاولات: ${o.tries}</small><br><span class="st ${ST[o.st][1]}">${ST[o.st][0]}</span></div>`).join(''):'<p class="empty">لم ترسل أي رد بعد.</p>');
+}
+
+function cView(){
+  if(cTab==='new')return `<h3>استبيان جديد</h3><form id="newF">
+    <label for="ft">العنوان</label><input id="ft" required value="">
+    <label for="fd">الوصف</label><input id="fd">
+    <div class="row"><div style="flex:1"><label for="fm">أقصى عدد</label><input id="fm" type="number" min="1" value="5"></div><div style="flex:1"><label for="fx">مدة النشر (أيام)</label><input id="fx" type="number" min="1" value="2"></div></div>
+    <label for="fr">المكافأة (تُدفع خارج التطبيق)</label><input id="fr" value="150 دج عبر BaridiMob">
+    <fieldset style="border:1px dashed var(--line);border-radius:12px;margin-top:12px"><legend>الأسئلة (${draftQs.length})</legend>
+      ${draftQs.map((q,i)=>`<div class="it"><small>${QT[q.t]}</small><br>${esc(q.q)} ${q.o.length?'<small>— '+q.o.map(esc).join('، ')+'</small>':''} <button type="button" data-a="delq" data-i="${i}">حذف</button></div>`).join('')}
+      <label for="qq">نص السؤال</label><input id="qq">
+      <label for="qt">النوع</label><select id="qt"><option value="single">اختيار واحد</option><option value="multi">اختيار متعدد</option><option value="text">نص مفتوح</option></select>
+      <label for="qo">الخيارات (افصل بفاصلة)</label><input id="qo" placeholder="نعم، لا">
+      <p><button type="button" data-a="addq">+ إضافة السؤال</button></p></fieldset>
+    <p class="mute">رسوم النشر: تُسجَّل يدويًا من الإدارة في الـMVP.</p>
+    <button class="pri" type="submit">نشر</button></form>`;
+  if(cTab==='list')return '<h3>استبياناتي</h3>'+S.server.map(s=>`<div class="it"><b>${esc(s.title)}</b><br><small>${s.id} · ${s.count}/${s.max} · ينتهي يوم ${s.exp}</small><br><span class="st ${avail(s)?'ok':'f'}">${s.status==='suspended'?'موقوف':avail(s)?'نشط':'مكتمل'}</span> <button data-a="sus" data-id="${s.id}">${s.status==='suspended'?'استئناف':'إيقاف'}</button></div>`).join('')+(S.server.length?'':'<p class="empty">لا شيء منشور حاليًا.</p>');
+  const by={};S.inbox.forEach(r=>(by[r.sid]=by[r.sid]||[]).push(r));
+  return '<h3>الردود المستلمة (على هذا الهاتف فقط)</h3>'+(S.inbox.length?Object.entries(by).map(([sid,rs])=>`<div class="it"><b>${esc(sid)}</b> — ${rs.length} رد<br>${rs.map(r=>`<small>${esc(r.rid)}: ${r.ans.map(a=>esc([].concat(a).join('/')||'—')).join(' | ')}</small>`).join('<br>')}<div class="row" style="margin-top:6px"><button data-a="csv" data-id="${esc(sid)}">نسخ CSV</button><span class="mute" id="cp-${esc(sid)}"></span></div></div>`).join(''):'<p class="empty">لم يصل أي رد بعد.</p>');
+}
+
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.matches('.net')){S.online[t.dataset.who]=!S.online[t.dataset.who];log((t.dataset.who==='p'?'المشارك':'المنشئ')+(S.online[t.dataset.who]?' عاد متصلًا':' انقطع اتصاله'));render();tick();return}
+  if(t.dataset.t){if(t.closest('#P')){pTab=t.dataset.t;open=null}else cTab=t.dataset.t;render();return}
+  const a=t.dataset.a;
+  if(a==='open'){if(S.outbox.some(o=>o.sid===t.dataset.id))return;open=t.dataset.id;render()}
+  if(a==='back'){open=null;render()}
+  if(a==='addq'){const q=$('#qq').value.trim(),ty=$('#qt').value,o=$('#qo').value.split(/[,،]/).map(x=>x.trim()).filter(Boolean);
+    if(!q||(ty!=='text'&&o.length<2)){$('#qo').setCustomValidity('أدخل السؤال وخيارين على الأقل');$('#qo').reportValidity();$('#qo').setCustomValidity('');return}
+    draftQs.push({t:ty,q,o:ty==='text'?[]:o});render()}
+  if(a==='delq'){draftQs.splice(+t.dataset.i,1);render()}
+  if(a==='sus'){const s=S.server.find(x=>x.id===t.dataset.id);s.status=s.status==='suspended'?'active':'suspended';log('تغيرت حالة '+s.id);render()}
+  if(a==='csv'){const rs=S.inbox.filter(r=>r.sid===t.dataset.id),s=S.server.find(x=>x.id===t.dataset.id);
+    const q=c=>'"'+String(c).replace(/"/g,'""')+'"';
+    const head=['response_id','submitted_day',...(s?s.qs.map(x=>x.q):rs[0].ans.map((_,i)=>'Q'+(i+1)))].map(q).join(',');
+    const csv='﻿'+head+'\n'+rs.map(r=>[r.rid,r.at,...r.ans.map(x=>[].concat(x).join('; '))].map(q).join(',')).join('\n');
+    try{await navigator.clipboard.writeText(csv);document.getElementById('cp-'+t.dataset.id).textContent='نُسخ — الصقه في Excel'}catch{document.getElementById('cp-'+t.dataset.id).textContent='تعذّر النسخ في هذا المتصفح'}}
+});
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.id==='newF'){
+    if(!draftQs.length){$('#qq').setCustomValidity('أضف سؤالًا واحدًا على الأقل');$('#qq').reportValidity();$('#qq').setCustomValidity('');return}
+    if(!S.online.c){log('النشر يتطلب اتصالًا — أعد وصل المنشئ');render();return}
+    publish({title:$('#ft').value.trim(),desc:$('#fd').value.trim(),reward:$('#fr').value.trim(),max:Math.max(1,+$('#fm').value||1),days:Math.max(1,+$('#fx').value||1),mins:Math.max(1,draftQs.length),qs:draftQs});
+    draftQs=[];cTab='list';render();
+  }
+  if(e.target.id==='ansF'){
+    const s=S.server.find(x=>x.id===open);if(!s||!avail(s))return;
+    const f=new FormData(e.target);
+    const ans=s.qs.map((q,i)=>q.t==='multi'?f.getAll('q'+i):(f.get('q'+i)||''));
+    s.count++;
+    S.outbox.push({rid:uid('R'),sid:s.id,title:s.title,ans,at:S.day,st:'local',tries:0});
+    log('حُفظ رد محليًا على هاتف المشارك');open=null;pTab='mine';render();tick();
+  }
+});
+$('#dayBtn').onclick=()=>{S.day++;
+  const ex=S.server.filter(s=>S.day>=s.exp);
+  ex.forEach(s=>log('انتهت صلاحية '+s.id+' — حُذفت الأسئلة، وسُجّل الحدث فقط'));
+  S.server=S.server.filter(s=>S.day<s.exp);render()};
+$('#resetBtn').onclick=()=>init();
+const loop=setInterval(tick,1500);
+if(!crypto.subtle){document.querySelector('main').innerHTML='<p class="empty">هذا المتصفح لا يدعم WebCrypto، لذلك لا يمكن تشغيل المحاكاة.</p>';clearInterval(loop)}else init();
+}
+</script>
+</body>
+</html>
